@@ -6,7 +6,7 @@ def parse_record(line: str) -> dict:
     if not city or not date:
         raise ValueError(f"пустой город или дата: {line!r}")
     try:
-        temp = float(temp)
+        temp = float(temp.replace(',', '.'))
     except ValueError:
         raise ValueError(f"температура не число: {parts[1]!r}")
     return {"city": city, "temperature": temp, "date": date}
