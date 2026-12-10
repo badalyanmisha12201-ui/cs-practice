@@ -1,7 +1,6 @@
-
 import unittest
 
-from logstats import parse_event, count_levels
+from logstats import parse_event, count_levels, top_errors, format_report
 
 
 class TestLogStats(unittest.TestCase):
@@ -36,6 +35,31 @@ class TestLogStats(unittest.TestCase):
         self.assertEqual(result["ERROR"], 1)
         self.assertEqual(result["WARNING"], 1)
         self.assertEqual(result["BROKEN"], 1)
+
+    def test_top_errors(self):
+        lines = [
+            "10:00:00 ERROR Connection failed",
+            "10:01:00 ERROR Connection failed",
+            "10:02:00 ERROR File not found"
+        ]
+
+        result = top_errors(lines, 3)
+
+        self.assertEqual(
+            result,
+            [["Connection failed", 2], ["File not found", 1]]
+        )
+
+    def test_format_report(self):
+        result = format_report(
+            {"INFO": 2, "ERROR": 1},
+            [["Connection failed", 1]]
+        )
+
+        self.assertIn("Отчёт по журналу", result)
+        self.assertIn("INFO", result)
+        self.assertIn("ERROR", result)
+        self.assertIn("Connection failed", result)
 
 
 if __name__ == "__main__":
