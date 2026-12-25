@@ -1,94 +1,95 @@
+
 import csv
 import json
-from io import StringIO
+import re
 
 
 def csv_to_records(text: str) -> list[dict]:
-    file = StringIO(text)
-    reader = csv.DictReader(file, skipinitialspace=True)
+    """Преобразует CSV-текст в список словарей."""
+    if not text:
+        return []
 
-    records = []
+    reader = csv.DictReader(text.splitlines())
+    return list(reader)
 
-    for row in reader:
-        new_row = {}
 
-        for key, value in row.items():
-            key = key.strip()
+def convert_value(value: str):
+    """Преобразует значение в соответствующий тип."""
+    if value in ("true", "yes"):
+        return True
 
-            if value is not None:
-                value = value.strip()
+    if value in ("false", "no"):
+        return False
 
-            new_row[key] = value
+    if re.fullmatch(r"-?\d+", value):
+        return int(value)
 
-        records.append(new_row)
+    if re.fullmatch(r"-?\d+\.\d+", value):
+        return float(value)
 
-    return records
+    return value
 
 
 def parse_settings(lines: list[str]) -> dict:
+    """Разбирает простой YAML-подобный формат."""
     result = {}
-    current_key = None
+    current_list = None
 
     for line in lines:
-        line = line.split("#")[0].strip()
+        # Удаляем комментарии
+        line = line.split("#", 1)[0].rstrip()
 
-        if line == "":
+        # Пропускаем пустые строки
+        if not line.strip():
             continue
 
-        if line.startswith("-"):
-            if current_key is not None:
-                value = line[1:].strip()
+        stripped = line.strip()
 
-                if isinstance(result[current_key], list):
-                    result[current_key].append(convert_value(value))
-
+        # Обрабатываем элементы списка
+        if stripped.startswith("- "):
+            if current_list is not None:
+                value = stripped[2:].strip()
+                result[current_list].append(
+                    convert_value(value)
+                )
             continue
 
-        if ":" in line:
-            key, value = line.split(":", 1)
+        # Обрабатываем пары ключ: значение
+        if ":" not in stripped:
+            current_list = None
+            continue
 
-            key = key.strip()
-            value = value.strip()
+        key, value = stripped.split(":", 1)
 
-            current_key = key
+        key = key.strip()
+        value = value.strip()
 
-            if value == "":
-                result[key] = []
-            else:
-                result[key] = convert_value(value)
+        if not value:
+            result[key] = []
+            current_list = key
+        else:
+            result[key] = convert_value(value)
+            current_list = None
 
     return result
 
 
-def convert_value(value):
-    value = value.strip()
-
-    if value == "true" or value == "yes":
-        return True
-
-    if value == "false" or value == "no":
-        return False
-
-    try:
-        return int(value)
-    except ValueError:
-        pass
-
-    try:
-        return float(value)
-    except ValueError:
-        return value
-
-def merge_by_key(rows: list[dict], extra: dict, key: str = "id") -> list[dict]:
+def merge_by_key(
+    rows: list[dict],
+    extra: dict,
+    key: str = "id"
+) -> list[dict]:
+    """Дополняет записи данными из справочника по ключу."""
     result = []
 
     for row in rows:
-        new_row = {}
+        new_row = row.copy()
+        value = row.get(key)
 
-        if key in row and row[key] in extra:
-            new_row.update(extra[row[key]])
-
-        new_row.update(row)
+        if value in extra:
+            for field, extra_value in extra[value].items():
+                if field not in new_row:
+                    new_row[field] = extra_value
 
         result.append(new_row)
 
@@ -96,36 +97,10 @@ def merge_by_key(rows: list[dict], extra: dict, key: str = "id") -> list[dict]:
 
 
 def records_to_json(records: list[dict]) -> str:
-    result = json.dumps(
+    """Преобразует список словарей в JSON."""
+    return json.dumps(
         records,
         ensure_ascii=False,
         indent=2,
         sort_keys=True
     )
-
-    return result
-
-if __name__ == "__main__":
-    print(csv_to_records(
-        "id,город\n1,Азов\n2,Шахты"
-    ))
-
-    print(parse_settings([
-        "# отчёт",
-        "title: Отчёт за март",
-        "decimals: 1",
-        "active: true",
-        "columns:",
-        "  - город",
-        "  - цена"
-    ]))
-
-    print(merge_by_key(
-        [{"id": "1", "город": "Азов"}],
-        {"1": {"регион": "Ростовская"}},
-        "id"
-    ))
-
-    print(records_to_json([
-        {"город": "Азов", "id": "1"}
-    ]))
