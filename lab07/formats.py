@@ -1,20 +1,42 @@
 
 import csv
+import io
 import json
 import re
 
 
 def csv_to_records(text: str) -> list[dict]:
-    """Преобразует CSV-текст в список словарей."""
-    if not text:
+    """Преобразует CSV в список словарей."""
+    if not text.strip():
         return []
 
-    reader = csv.DictReader(text.splitlines())
-    return list(reader)
+    reader = csv.DictReader(
+        io.StringIO(text),
+        skipinitialspace=True
+    )
+
+    if reader.fieldnames is None:
+        return []
+
+    reader.fieldnames = [
+        name.strip() for name in reader.fieldnames
+    ]
+
+    records = []
+
+    for row in reader:
+        cleaned = {
+            key.strip(): value.strip() if value is not None else ""
+            for key, value in row.items()
+            if key is not None
+        }
+        records.append(cleaned)
+
+    return records
 
 
 def convert_value(value: str):
-    """Преобразует значение в соответствующий тип."""
+    """Преобразует строковое значение в нужный тип."""
     if value in ("true", "yes"):
         return True
 
@@ -24,8 +46,8 @@ def convert_value(value: str):
     if re.fullmatch(r"-?\d+", value):
         return int(value)
 
-    if re.fullmatch(r"-?\d+\.\d+", value):
-        return float(value)
+    if re.fullmatch(r"-?\d+[,.]\d+", value):
+        return float(value.replace(",", "."))
 
     return value
 
@@ -36,25 +58,20 @@ def parse_settings(lines: list[str]) -> dict:
     current_list = None
 
     for line in lines:
-        # Удаляем комментарии
         line = line.split("#", 1)[0].rstrip()
 
-        # Пропускаем пустые строки
         if not line.strip():
             continue
 
         stripped = line.strip()
 
-        # Обрабатываем элементы списка
         if stripped.startswith("- "):
             if current_list is not None:
-                value = stripped[2:].strip()
                 result[current_list].append(
-                    convert_value(value)
+                    convert_value(stripped[2:].strip())
                 )
             continue
 
-        # Обрабатываем пары ключ: значение
         if ":" not in stripped:
             current_list = None
             continue
@@ -79,7 +96,7 @@ def merge_by_key(
     extra: dict,
     key: str = "id"
 ) -> list[dict]:
-    """Дополняет записи данными из справочника по ключу."""
+    """Дополняет записи данными из справочника."""
     result = []
 
     for row in rows:
